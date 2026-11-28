@@ -220,6 +220,8 @@
 .manage-row img { width:52px; height:42px; object-fit:cover; }
 .manage-row strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:Georgia,serif; font-size:13px; }
 .delete-button { border:1px solid #d9b4ae; border-radius:2px; background:#fffaf8; color:#9c4b43; padding:7px 9px; font-size:11px; }
+.primary:disabled { opacity:.55; cursor:not-allowed; }
+.logout-button { position:absolute; right:16px; top:20px; z-index:3; min-height:40px; border:1px solid #d9d6cc; border-radius:999px; background:#fff; color:#77786f; padding:8px 12px; font-size:12px; }
 
 @media (max-width: 760px) {
   .gallery-page { overflow-y:auto; }

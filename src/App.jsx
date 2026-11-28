@@ -114,7 +114,10 @@ function App() {
 }
 
 function Portal({ art, setArt, onClose }) {
-  const [loggedIn, setLoggedIn] = useState(false)
+  const [loggedIn, setLoggedIn] = useState(() => {
+    if (!supabase) return localStorage.getItem('varia-portal-session') === 'true'
+    return false
+  })
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -122,6 +125,28 @@ function Portal({ art, setArt, onClose }) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [file, setFile] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    if (!supabase) return
+
+    supabase.auth.getSession().then(({ data }) => {
+      setLoggedIn(Boolean(data.session))
+    })
+
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setLoggedIn(Boolean(session))
+    })
+
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!supabase) {
+      localStorage.setItem('varia-portal-session', loggedIn ? 'true' : 'false')
+    }
+  }, [loggedIn])
 
   const login = async (event) => {
     event.preventDefault()
@@ -141,7 +166,10 @@ function Portal({ art, setArt, onClose }) {
       else setError('Benutzername oder Passwort ist falsch.')
     } else {
       const savedPassword = localStorage.getItem('varia-password') || 'Irena_Bilder29.11!'
-      if (username === 'Irena-Sas' && password === savedPassword) setLoggedIn(true)
+      if (username === 'Irena-Sas' && password === savedPassword) {
+        localStorage.setItem('varia-portal-session', 'true')
+        setLoggedIn(true)
+      }
       else setError('Benutzername oder Passwort ist falsch.')
     }
   }
@@ -164,13 +192,22 @@ function Portal({ art, setArt, onClose }) {
 
   const addPainting = async (event) => {
     event.preventDefault()
+    if (uploading) return
+    setError('')
+    setUploading(true)
     let image = null
+    let uploadedPath = null
 
     if (file) {
       if (supabase) {
         const path = `${Date.now()}-${file.name}`
+        uploadedPath = path
         const { error: uploadError } = await supabase.storage.from('paintings').upload(path, file)
-        if (uploadError) return setError(uploadError.message)
+        if (uploadError) {
+          setError(uploadError.message)
+          setUploading(false)
+          return
+        }
         const { data } = supabase.storage.from('paintings').getPublicUrl(path)
         image = data.publicUrl
         const { data: inserted, error: insertError } = await supabase.from('paintings').insert({
@@ -179,12 +216,19 @@ function Portal({ art, setArt, onClose }) {
           image,
           likes: 0,
         }).select().single()
-        if (insertError) return setError(insertError.message)
+        if (insertError) {
+          await supabase.storage.from('paintings').remove([uploadedPath])
+          setError(insertError.message)
+          setUploading(false)
+          return
+        }
         setArt((items) => [{ ...inserted, likes: inserted.likes || 0 }, ...items])
         setTitle('')
         setDescription('')
         setFile(null)
+        if (fileInputRef.current) fileInputRef.current.value = ''
         setError('')
+        setUploading(false)
         return
       } else {
         image = await new Promise((resolve) => {
@@ -194,7 +238,11 @@ function Portal({ art, setArt, onClose }) {
         })
       }
     }
-    if (!image) return setError('Bitte wählen Sie ein Bild aus.')
+    if (!image) {
+      setError('Bitte wählen Sie ein Bild aus.')
+      setUploading(false)
+      return
+    }
 
     setArt((items) => [{
       id: crypto.randomUUID(),
@@ -206,7 +254,9 @@ function Portal({ art, setArt, onClose }) {
     setTitle('')
     setDescription('')
     setFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
     setError('')
+    setUploading(false)
   }
 
   const deletePainting = async (item) => {
@@ -225,6 +275,12 @@ function Portal({ art, setArt, onClose }) {
         await supabase.storage.from('paintings').remove([path])
       }
     }
+  }
+
+  const logout = async () => {
+    if (supabase) await supabase.auth.signOut()
+    localStorage.setItem('varia-portal-session', 'false')
+    setLoggedIn(false)
   }
 
   const popular = [...art].sort((a, b) => b.likes - a.likes).slice(0, 5)
@@ -262,15 +318,16 @@ function Portal({ art, setArt, onClose }) {
             <header className="dashboard-header">
               <div className="portal-heading"><span>VARIA</span><strong>PORTAL</strong></div>
               <img className="dashboard-logo" src="/irena-logo.png" alt="Irena Sasiadek" />
+              <button type="button" className="logout-button" onClick={logout}>Abmelden</button>
             </header>
             <div className="dashboard-grid">
               <form className="add-form" onSubmit={addPainting}>
                 <h2>Neues Bild hinzufügen</h2>
                 <label>Titel (optional)<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
                 <label>Beschreibung (optional)<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows="4" /></label>
-                <label className="file-label">Bild auswählen<input type="file" accept="image/*" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+                <label className="file-label">Bild auswählen<input ref={fileInputRef} type="file" accept="image/*" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
                 {error && <p className="form-error">{error}</p>}
-                <button className="primary" type="submit">Zur Galerie hinzufügen</button>
+                <button className="primary" type="submit" disabled={uploading}>{uploading ? 'Wird hochgeladen…' : 'Zur Galerie hinzufügen'}</button>
               </form>
               <aside className="popular">
                 <h2>Meist gelikte Bilder</h2>
