@@ -215,6 +215,11 @@
 .popular-row span { color:#8a8b84; font-size:11px; }
 .popular-row div span { display:block; margin-top:5px; }
 .rank { font-family:Georgia,serif; color:#aaa99f !important; }
+.manage-heading { margin-top:28px; }
+.manage-row { min-height:58px; display:grid; grid-template-columns:52px 1fr auto; align-items:center; gap:10px; border-bottom:1px solid #ebe8df; }
+.manage-row img { width:52px; height:42px; object-fit:cover; }
+.manage-row strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:Georgia,serif; font-size:13px; }
+.delete-button { border:1px solid #d9b4ae; border-radius:2px; background:#fffaf8; color:#9c4b43; padding:7px 9px; font-size:11px; }
 
 @media (max-width: 760px) {
   .topbar { height:78px; grid-template-columns:1fr auto; padding:0 18px; }

@@ -74,13 +74,13 @@ function App() {
         <section className="gallery" aria-live="polite">
           <button className="arrow arrow-left" onClick={() => move(-1)} aria-label="Vorheriges Bild">‹</button>
           <div className="art-column">
-            <h1>{current.title}</h1>
+            <h1>{current.title || 'Ohne Titel'}</h1>
             <div className="art-frame">
               <img src={current.image} alt={current.title} />
               <div className="watermark">IRENA SASIADEK</div>
             </div>
             <div className="details">
-              <p>{current.description}</p>
+              <p>{current.description || ''}</p>
               <button className={`like ${liked.includes(current.id) ? 'liked' : ''}`} onClick={() => toggleLike(current.id)} aria-label="Bild liken">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
                 <span>{current.likes}</span>
@@ -150,7 +150,6 @@ function Portal({ art, setArt, onClose }) {
 
   const addPainting = async (event) => {
     event.preventDefault()
-    if (!title.trim() || !description.trim()) return setError('Titel und Beschreibung sind erforderlich.')
     let image = null
 
     if (file) {
@@ -160,7 +159,13 @@ function Portal({ art, setArt, onClose }) {
         if (uploadError) return setError(uploadError.message)
         const { data } = supabase.storage.from('paintings').getPublicUrl(path)
         image = data.publicUrl
-        await supabase.from('paintings').insert({ title, description, image, likes: 0 })
+        const { error: insertError } = await supabase.from('paintings').insert({
+          title: title.trim() || null,
+          description: description.trim() || null,
+          image,
+          likes: 0,
+        })
+        if (insertError) return setError(insertError.message)
       } else {
         image = await new Promise((resolve) => {
           const reader = new FileReader()
@@ -171,11 +176,35 @@ function Portal({ art, setArt, onClose }) {
     }
     if (!image) return setError('Bitte wählen Sie ein Bild aus.')
 
-    setArt((items) => [{ id: crypto.randomUUID(), title: title.trim(), description: description.trim(), image, likes: 0 }, ...items])
+    setArt((items) => [{
+      id: crypto.randomUUID(),
+      title: title.trim() || null,
+      description: description.trim() || null,
+      image,
+      likes: 0,
+    }, ...items])
     setTitle('')
     setDescription('')
     setFile(null)
     setError('')
+  }
+
+  const deletePainting = async (item) => {
+    if (!window.confirm(`„${item.title || 'Dieses Bild'}“ wirklich löschen?`)) return
+
+    setArt((items) => items.filter((entry) => entry.id !== item.id))
+
+    if (supabase) {
+      const { error: deleteError } = await supabase.from('paintings').delete().eq('id', item.id)
+      if (deleteError) {
+        setError(deleteError.message)
+        return
+      }
+      if (typeof item.image === 'string' && item.image.includes('/storage/v1/object/public/paintings/')) {
+        const path = decodeURIComponent(item.image.split('/paintings/')[1])
+        await supabase.storage.from('paintings').remove([path])
+      }
+    }
   }
 
   const popular = [...art].sort((a, b) => b.likes - a.likes).slice(0, 5)
@@ -217,8 +246,8 @@ function Portal({ art, setArt, onClose }) {
             <div className="dashboard-grid">
               <form className="add-form" onSubmit={addPainting}>
                 <h2>Neues Bild hinzufügen</h2>
-                <label>Titel<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-                <label>Beschreibung<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows="4" /></label>
+                <label>Titel (optional)<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+                <label>Beschreibung (optional)<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows="4" /></label>
                 <label className="file-label">Bild auswählen<input type="file" accept="image/*" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
                 {error && <p className="form-error">{error}</p>}
                 <button className="primary" type="submit">Zur Galerie hinzufügen</button>
@@ -229,7 +258,15 @@ function Portal({ art, setArt, onClose }) {
                   <div className="popular-row" key={item.id}>
                     <span className="rank">{index + 1}</span>
                     <img src={item.image} alt="" />
-                    <div><strong>{item.title}</strong><span>♥ {item.likes}</span></div>
+                    <div><strong>{item.title || 'Ohne Titel'}</strong><span>♥ {item.likes}</span></div>
+                  </div>
+                ))}
+                <h2 className="manage-heading">Bilder verwalten</h2>
+                {art.map((item) => (
+                  <div className="manage-row" key={item.id}>
+                    <img src={item.image} alt="" />
+                    <strong>{item.title || 'Ohne Titel'}</strong>
+                    <button type="button" className="delete-button" onClick={() => deletePainting(item)}>Löschen</button>
                   </div>
                 ))}
               </aside>
