@@ -205,7 +205,7 @@
 .dashboard { min-height: 620px; }
 .dashboard-header { height:82px; border-bottom:1px solid #e3e0d7; display:flex; align-items:center; justify-content:flex-end; padding:0 70px 0 30px; position:relative; }
 .dashboard-header .portal-heading { margin:0 auto; }
-.dashboard-logo { position:absolute; right:70px; width:170px; height:62px; object-fit:contain; object-position:right; mix-blend-mode:multiply; }
+.dashboard-logo { position:absolute; right:96px; width:170px; height:62px; object-fit:contain; object-position:right; mix-blend-mode:multiply; }
 .dashboard-grid { display:grid; grid-template-columns:minmax(320px,1fr) minmax(280px,.72fr); min-height:538px; }
 .add-form { padding:54px 56px; border-right:1px solid #e3e0d7; }
 .add-form h2, .popular h2 { margin:0 0 28px; font-family:Georgia,serif; font-weight:400; }
@@ -313,7 +313,7 @@
   }
   .dashboard-header .portal-heading { margin:0; }
   .dashboard-header .portal-heading span { font-size:18px; }
-  .dashboard-logo { right:58px; width:112px; height:52px; }
+  .dashboard-logo { right:82px; width:112px; height:52px; }
   .dashboard-grid { grid-template-columns:1fr; }
   .add-form {
     border-right:0;

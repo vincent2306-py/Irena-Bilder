@@ -6,6 +6,63 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null
 
+const openArtDatabase = () => new Promise((resolve, reject) => {
+  const request = indexedDB.open('irena-gallery', 1)
+  request.onupgradeneeded = () => {
+    request.result.createObjectStore('gallery')
+  }
+  request.onsuccess = () => resolve(request.result)
+  request.onerror = () => reject(request.error)
+})
+
+const loadPersistentArt = async () => {
+  if (!('indexedDB' in window)) return loadLocalArt()
+  try {
+    const database = await openArtDatabase()
+    return await new Promise((resolve, reject) => {
+      const request = database.transaction('gallery', 'readonly').objectStore('gallery').get('paintings')
+      request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : loadLocalArt())
+      request.onerror = () => reject(request.error)
+    })
+  } catch {
+    return loadLocalArt()
+  }
+}
+
+const savePersistentArt = async (paintings) => {
+  try {
+    const database = await openArtDatabase()
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction('gallery', 'readwrite')
+      transaction.objectStore('gallery').put(paintings, 'paintings')
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+    })
+  } catch {
+    // localStorage remains as a small fallback cache.
+  }
+
+  const prepareLocalImage = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Die Datei konnte nicht gelesen werden.'))
+    reader.onload = () => {
+      const image = new Image()
+      image.onerror = () => reject(new Error('Das Bildformat konnte nicht verarbeitet werden.'))
+      image.onload = () => {
+        const limit = 1600
+        const scale = Math.min(1, limit / Math.max(image.width, image.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(image.width * scale))
+        canvas.height = Math.max(1, Math.round(image.height * scale))
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.82))
+      }
+      image.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 function loadLocalArt() {
   try {
     const stored = JSON.parse(localStorage.getItem('irena-art') || '[]')
@@ -25,14 +82,27 @@ function App() {
   const touchStart = useRef(null)
 
   useEffect(() => {
-    if (!supabase) return
-    supabase.from('paintings').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-      setArt((data || []).map((item) => ({ ...item, likes: item.likes || 0 })))
+    let active = true
+    loadPersistentArt().then((cached) => {
+      if (active && cached.length) setArt(cached)
     })
+
+    if (supabase) {
+      supabase.from('paintings').select('*').order('created_at', { ascending: false }).then(({ data, error }) => {
+        if (!active || error) return
+        const paintings = (data || []).map((item) => ({ ...item, likes: item.likes || 0 }))
+        setArt(paintings)
+      })
+    }
+
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
-    if (supabase) return
+    if (!art.length) {
+      localStorage.removeItem('irena-art')
+    }
+    savePersistentArt(art)
     try {
       localStorage.setItem('irena-art', JSON.stringify(art))
     } catch {
@@ -236,12 +306,7 @@ function Portal({ art, setArt, onClose }) {
 
         setArt((items) => [{ ...inserted, likes: inserted.likes || 0 }, ...items])
       } else {
-        const imageUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result)
-          reader.onerror = () => reject(new Error('Die Datei konnte nicht gelesen werden.'))
-          reader.readAsDataURL(file)
-        })
+        const imageUrl = await prepareLocalImage(file)
         setArt((items) => [{
           id: crypto.randomUUID(),
           title: title.trim() || null,
@@ -266,11 +331,13 @@ function Portal({ art, setArt, onClose }) {
   const deletePainting = async (item) => {
     if (!window.confirm(`„${item.title || 'Dieses Bild'}“ wirklich löschen?`)) return
 
+    const previousArt = art
     setArt((items) => items.filter((entry) => entry.id !== item.id))
 
     if (supabase) {
       const { error: deleteError } = await supabase.from('paintings').delete().eq('id', item.id)
       if (deleteError) {
+        setArt(previousArt)
         setError(deleteError.message)
         return
       }
