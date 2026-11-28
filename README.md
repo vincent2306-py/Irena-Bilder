@@ -7,7 +7,8 @@ npm install
 npm run dev
 ```
 
-Die Website funktioniert auch ohne Supabase mit lokalen Beispieldaten und dem Browser-Speicher.
+Die Website startet zunächst ohne Bilder. Neue Bilder werden nur über das Varia Portal
+hinzugefügt und bei konfigurierter Supabase-Verbindung dort gespeichert.
 
 ## Supabase verbinden
 

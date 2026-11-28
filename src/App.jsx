@@ -6,35 +6,13 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null
 
-const svgArt = (colors, title) => {
-  const [a, b, c] = colors
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>
-      <filter id="n"><feTurbulence baseFrequency=".9" numOctaves="3" seed="8"/><feBlend mode="soft-light" in="SourceGraphic"/></filter>
-    </defs>
-    <rect width="1200" height="1500" fill="url(#g)"/>
-    <circle cx="340" cy="430" r="290" fill="${c}" opacity=".38"/>
-    <path d="M-80 1200 C220 800 360 1380 650 920 S1050 720 1280 520" fill="none" stroke="${a}" stroke-width="110" opacity=".48"/>
-    <path d="M90 1120 C380 800 650 1260 1120 820" fill="none" stroke="#fff" stroke-width="18" opacity=".22"/>
-    <rect width="1200" height="1500" fill="transparent" filter="url(#n)" opacity=".18"/>
-  </svg>`
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
-}
-
-const starterArt = [
-  { id: '1', title: 'Zwischen Licht und Erinnerung', description: 'Eine ruhige Komposition über die Leichtigkeit vergangener Augenblicke und das Licht, das in ihnen zurückbleibt.', image: svgArt(['#9b6f72', '#d8c2ad', '#514b67']), likes: 24 },
-  { id: '2', title: 'Stille Morgen', description: 'Sanfte Farben treffen auf klare Formen — ein Bild für die stillen Momente zu Beginn eines Tages.', image: svgArt(['#aab8aa', '#eee4d1', '#7d93a4']), likes: 41 },
-  { id: '3', title: 'Goldene Ebene', description: 'Wärme, Bewegung und Raum verbinden sich zu einer Landschaft, die zugleich vertraut und unbestimmt wirkt.', image: svgArt(['#ba7a3d', '#d4ad67', '#6d3d2d']), likes: 18 },
-  { id: '4', title: 'Innerer Horizont', description: 'Eine Betrachtung über Nähe und Ferne, gezeichnet von Farbe, Linie und dem Bedürfnis nach Offenheit.', image: svgArt(['#44556a', '#9baeb3', '#c4a596']), likes: 33 },
-  { id: '5', title: 'Roter Tanz', description: 'Eine expressive Spielerei mit Rhythmus und Intensität: Farbe wird hier zur eigenen Bewegung.', image: svgArt(['#7f2e35', '#cf7b65', '#e0c0a7']), likes: 29 },
-]
-
 function loadLocalArt() {
   try {
-    return JSON.parse(localStorage.getItem('irena-art') || 'null') || starterArt
+    const stored = JSON.parse(localStorage.getItem('irena-art') || '[]')
+    if (!Array.isArray(stored)) return []
+    return stored.filter((item) => !['1', '2', '3', '4', '5'].includes(String(item.id)))
   } catch {
-    return starterArt
+    return []
   }
 }
 
@@ -48,7 +26,7 @@ function App() {
   useEffect(() => {
     if (!supabase) return
     supabase.from('paintings').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-      if (data?.length) setArt(data.map((item) => ({ ...item, likes: item.likes || 0 })))
+      setArt((data || []).map((item) => ({ ...item, likes: item.likes || 0 })))
     })
   }, [])
 
