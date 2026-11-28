@@ -23,6 +23,12 @@ create policy "Authenticated artists can update paintings"
   to authenticated
   using (true);
 
+create policy "Public visitors can like paintings"
+  on public.paintings for update
+  to anon
+  using (true)
+  with check (true);
+
 insert into storage.buckets (id, name, public)
 values ('paintings', 'paintings', true)
 on conflict (id) do nothing;
