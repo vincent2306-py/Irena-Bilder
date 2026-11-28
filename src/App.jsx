@@ -31,8 +31,22 @@ function App() {
     })
   }, [])
 
-  useEffect(() => localStorage.setItem('irena-art', JSON.stringify(art)), [art])
-  useEffect(() => localStorage.setItem('irena-liked', JSON.stringify(liked)), [liked])
+  useEffect(() => {
+    if (supabase) return
+    try {
+      localStorage.setItem('irena-art', JSON.stringify(art))
+    } catch {
+      // The browser storage limit must not crash the gallery after a large upload.
+      localStorage.removeItem('irena-art')
+    }
+  }, [art])
+  useEffect(() => {
+    try {
+      localStorage.setItem('irena-liked', JSON.stringify(liked))
+    } catch {
+      // Likes remain in React state even if browser storage is unavailable.
+    }
+  }, [liked])
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -195,68 +209,58 @@ function Portal({ art, setArt, onClose }) {
     if (uploading) return
     setError('')
     setUploading(true)
-    let image = null
-    let uploadedPath = null
+    try {
+      if (!file) {
+        setError('Bitte wählen Sie ein Bild aus.')
+        return
+      }
 
-    if (file) {
       if (supabase) {
-        const path = `${Date.now()}-${file.name}`
-        uploadedPath = path
+        const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
         const { error: uploadError } = await supabase.storage.from('paintings').upload(path, file)
-        if (uploadError) {
-          setError(uploadError.message)
-          setUploading(false)
-          return
-        }
+        if (uploadError) throw new Error(uploadError.message)
+
         const { data } = supabase.storage.from('paintings').getPublicUrl(path)
-        image = data.publicUrl
+        const imageUrl = data.publicUrl
         const { data: inserted, error: insertError } = await supabase.from('paintings').insert({
           title: title.trim() || null,
           description: description.trim() || null,
-          image,
+          image: imageUrl,
           likes: 0,
         }).select().single()
+
         if (insertError) {
-          await supabase.storage.from('paintings').remove([uploadedPath])
-          setError(insertError.message)
-          setUploading(false)
-          return
+          await supabase.storage.from('paintings').remove([path])
+          throw new Error(insertError.message)
         }
+
         setArt((items) => [{ ...inserted, likes: inserted.likes || 0 }, ...items])
-        setTitle('')
-        setDescription('')
-        setFile(null)
-        if (fileInputRef.current) fileInputRef.current.value = ''
-        setError('')
-        setUploading(false)
-        return
       } else {
-        image = await new Promise((resolve) => {
+        const imageUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader()
           reader.onload = () => resolve(reader.result)
+          reader.onerror = () => reject(new Error('Die Datei konnte nicht gelesen werden.'))
           reader.readAsDataURL(file)
         })
+        setArt((items) => [{
+          id: crypto.randomUUID(),
+          title: title.trim() || null,
+          description: description.trim() || null,
+          image: imageUrl,
+          likes: 0,
+        }, ...items])
       }
-    }
-    if (!image) {
-      setError('Bitte wählen Sie ein Bild aus.')
-      setUploading(false)
-      return
-    }
 
-    setArt((items) => [{
-      id: crypto.randomUUID(),
-      title: title.trim() || null,
-      description: description.trim() || null,
-      image,
-      likes: 0,
-    }, ...items])
-    setTitle('')
-    setDescription('')
-    setFile(null)
-    if (fileInputRef.current) fileInputRef.current.value = ''
-    setError('')
-    setUploading(false)
+      setTitle('')
+      setDescription('')
+      setFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setError('')
+    } catch (uploadCatchError) {
+      setError(uploadCatchError instanceof Error ? uploadCatchError.message : 'Das Bild konnte nicht hinzugefügt werden.')
+    } finally {
+      setUploading(false)
+    }
   }
 
   const deletePainting = async (item) => {
