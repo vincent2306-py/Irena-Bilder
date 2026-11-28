@@ -191,6 +191,8 @@
 .portal-heading { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-bottom: 28px; color:#363733; }
 .portal-heading span { font-family: Georgia, serif; font-size: 21px; letter-spacing:.18em; }
 .portal-heading strong { font-size:10px; letter-spacing:.32em; }
+.portal-version { width:100%; margin:-18px 0 18px; text-align:center; color:#aaa99f; font-size:10px; letter-spacing:.08em; }
+.dashboard-version { position:absolute; left:50%; bottom:10px; width:auto; margin:0; transform:translateX(-50%); }
 .login label, .add-form label { display:flex; flex-direction:column; gap:7px; margin-bottom:14px; color:#77786f; font-size:12px; letter-spacing:.04em; }
 .login input, .add-form input, .add-form textarea {
   width:100%; border:1px solid #ddd9cf; border-radius:2px; background:#fff; outline:none; color:#282926; padding:12px 13px;

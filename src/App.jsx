@@ -300,6 +300,7 @@ function Portal({ art, setArt, onClose }) {
               <span>VARIA</span>
               <strong>PORTAL</strong>
             </div>
+            <div className="portal-version">v.1.2</div>
             {!resetting ? (
               <>
                 <label>Benutzername<input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" /></label>
@@ -322,6 +323,7 @@ function Portal({ art, setArt, onClose }) {
             <header className="dashboard-header">
               <div className="portal-heading"><span>VARIA</span><strong>PORTAL</strong></div>
               <img className="dashboard-logo" src="/irena-logo.png" alt="Irena Sasiadek" />
+              <div className="portal-version dashboard-version">v.1.2</div>
               <button type="button" className="logout-button" onClick={logout}>Abmelden</button>
             </header>
             <div className="dashboard-grid">
