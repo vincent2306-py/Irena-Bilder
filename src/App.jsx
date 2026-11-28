@@ -6,110 +6,34 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null
 
-const openArtDatabase = () => new Promise((resolve, reject) => {
-  const request = indexedDB.open('irena-gallery', 1)
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore('gallery')
-  }
-  request.onsuccess = () => resolve(request.result)
-  request.onerror = () => reject(request.error)
-})
-
-const loadPersistentArt = async () => {
-  if (!('indexedDB' in window)) return loadLocalArt()
-  try {
-    const database = await openArtDatabase()
-    return await new Promise((resolve, reject) => {
-      const request = database.transaction('gallery', 'readonly').objectStore('gallery').get('paintings')
-      request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : loadLocalArt())
-      request.onerror = () => reject(request.error)
-    })
-  } catch {
-    return loadLocalArt()
-  }
-}
-
-const savePersistentArt = async (paintings) => {
-  try {
-    const database = await openArtDatabase()
-    await new Promise((resolve, reject) => {
-      const transaction = database.transaction('gallery', 'readwrite')
-      transaction.objectStore('gallery').put(paintings, 'paintings')
-      transaction.oncomplete = () => resolve()
-      transaction.onerror = () => reject(transaction.error)
-    })
-  } catch {
-    // localStorage remains as a small fallback cache.
-  }
-
-  const prepareLocalImage = (file) => new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('Die Datei konnte nicht gelesen werden.'))
-    reader.onload = () => {
-      const image = new Image()
-      image.onerror = () => reject(new Error('Das Bildformat konnte nicht verarbeitet werden.'))
-      image.onload = () => {
-        const limit = 1600
-        const scale = Math.min(1, limit / Math.max(image.width, image.height))
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.max(1, Math.round(image.width * scale))
-        canvas.height = Math.max(1, Math.round(image.height * scale))
-        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', 0.82))
-      }
-      image.src = reader.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
-
-function loadLocalArt() {
-  try {
-    const stored = JSON.parse(localStorage.getItem('irena-art') || '[]')
-    if (!Array.isArray(stored)) return []
-    return stored.filter((item) => !['1', '2', '3', '4', '5'].includes(String(item.id)))
-  } catch {
-    return []
-  }
-}
-
 function App() {
-  const [art, setArt] = useState(loadLocalArt)
+  const [art, setArt] = useState([])
   const [selected, setSelected] = useState(0)
   const [search, setSearch] = useState('')
   const [liked, setLiked] = useState(() => JSON.parse(localStorage.getItem('irena-liked') || '[]'))
   const [portalOpen, setPortalOpen] = useState(false)
+  const [galleryError, setGalleryError] = useState('')
   const touchStart = useRef(null)
 
   useEffect(() => {
     let active = true
-    loadPersistentArt().then((cached) => {
-      if (active && cached.length) setArt(cached)
-    })
-
-    if (supabase) {
-      supabase.from('paintings').select('*').order('created_at', { ascending: false }).then(({ data, error }) => {
-        if (!active || error) return
-        const paintings = (data || []).map((item) => ({ ...item, likes: item.likes || 0 }))
-        setArt(paintings)
-      })
+    if (!supabase) {
+      setGalleryError('Supabase ist nicht konfiguriert. Bilder können nicht geladen werden.')
+      return () => { active = false }
     }
+    supabase.from('paintings').select('*').order('created_at', { ascending: false }).then(({ data, error }) => {
+      if (!active) return
+      if (error) {
+        setArt([])
+        setGalleryError(`Galerie konnte nicht geladen werden: ${error.message}`)
+        return
+      }
+      setGalleryError('')
+      setArt((data || []).map((item) => ({ ...item, likes: item.likes || 0 })))
+    })
 
     return () => { active = false }
   }, [])
-
-  useEffect(() => {
-    if (!art.length) {
-      localStorage.removeItem('irena-art')
-    }
-    savePersistentArt(art)
-    try {
-      localStorage.setItem('irena-art', JSON.stringify(art))
-    } catch {
-      // The browser storage limit must not crash the gallery after a large upload.
-      localStorage.removeItem('irena-art')
-    }
-  }, [art])
   useEffect(() => {
     try {
       localStorage.setItem('irena-liked', JSON.stringify(liked))
@@ -188,7 +112,7 @@ function App() {
           <button className="arrow arrow-right" onClick={() => move(1)} aria-label="Nächstes Bild">›</button>
         </section>
       ) : (
-        <section className="empty">Keine Bilder für diese Suche gefunden.</section>
+        <section className="empty">{galleryError || 'Keine Bilder für diese Suche gefunden.'}</section>
       )}
 
       <button className="portal-trigger" onClick={() => setPortalOpen(true)}>Varia-Portal</button>
@@ -284,37 +208,29 @@ function Portal({ art, setArt, onClose }) {
         setError('Bitte wählen Sie ein Bild aus.')
         return
       }
-
-      if (supabase) {
-        const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
-        const { error: uploadError } = await supabase.storage.from('paintings').upload(path, file)
-        if (uploadError) throw new Error(uploadError.message)
-
-        const { data } = supabase.storage.from('paintings').getPublicUrl(path)
-        const imageUrl = data.publicUrl
-        const { data: inserted, error: insertError } = await supabase.from('paintings').insert({
-          title: title.trim() || null,
-          description: description.trim() || null,
-          image: imageUrl,
-          likes: 0,
-        }).select().single()
-
-        if (insertError) {
-          await supabase.storage.from('paintings').remove([path])
-          throw new Error(insertError.message)
-        }
-
-        setArt((items) => [{ ...inserted, likes: inserted.likes || 0 }, ...items])
-      } else {
-        const imageUrl = await prepareLocalImage(file)
-        setArt((items) => [{
-          id: crypto.randomUUID(),
-          title: title.trim() || null,
-          description: description.trim() || null,
-          image: imageUrl,
-          likes: 0,
-        }, ...items])
+      if (!supabase) {
+        throw new Error('Supabase ist nicht konfiguriert. Das Bild wurde nicht gespeichert.')
       }
+
+      const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+      const { error: uploadError } = await supabase.storage.from('paintings').upload(path, file)
+      if (uploadError) throw new Error(`Upload fehlgeschlagen: ${uploadError.message}`)
+
+      const { data } = supabase.storage.from('paintings').getPublicUrl(path)
+      const imageUrl = data.publicUrl
+      const { data: inserted, error: insertError } = await supabase.from('paintings').insert({
+        title: title.trim() || null,
+        description: description.trim() || null,
+        image: imageUrl,
+        likes: 0,
+      }).select().single()
+
+      if (insertError) {
+        await supabase.storage.from('paintings').remove([path])
+        throw new Error(`Speichern fehlgeschlagen: ${insertError.message}`)
+      }
+
+      setArt((items) => [{ ...inserted, likes: inserted.likes || 0 }, ...items])
 
       setTitle('')
       setDescription('')
