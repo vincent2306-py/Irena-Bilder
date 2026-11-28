@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import './App.css'
 
@@ -22,6 +22,7 @@ function App() {
   const [search, setSearch] = useState('')
   const [liked, setLiked] = useState(() => JSON.parse(localStorage.getItem('irena-liked') || '[]'))
   const [portalOpen, setPortalOpen] = useState(false)
+  const touchStart = useRef(null)
 
   useEffect(() => {
     if (!supabase) return
@@ -35,7 +36,7 @@ function App() {
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return query ? art.filter((item) => item.title.toLowerCase().includes(query)) : art
+    return query ? art.filter((item) => (item.title || '').toLowerCase().includes(query)) : art
   }, [art, search])
 
   useEffect(() => {
@@ -47,6 +48,14 @@ function App() {
   const move = (direction) => {
     if (!filtered.length) return
     setSelected((value) => (value + direction + filtered.length) % filtered.length)
+  }
+
+  const onTouchEnd = (event) => {
+    if (touchStart.current === null) return
+    const distance = event.changedTouches[0].clientX - touchStart.current
+    touchStart.current = null
+    if (Math.abs(distance) < 45) return
+    move(distance > 0 ? -1 : 1)
   }
 
   const toggleLike = async (id) => {
@@ -71,7 +80,12 @@ function App() {
       </header>
 
       {current ? (
-        <section className="gallery" aria-live="polite">
+        <section
+          className="gallery"
+          aria-live="polite"
+          onTouchStart={(event) => { touchStart.current = event.touches[0].clientX }}
+          onTouchEnd={onTouchEnd}
+        >
           <button className="arrow arrow-left" onClick={() => move(-1)} aria-label="Vorheriges Bild">‹</button>
           <div className="art-column">
             <h1>{current.title || 'Ohne Titel'}</h1>
@@ -159,13 +173,19 @@ function Portal({ art, setArt, onClose }) {
         if (uploadError) return setError(uploadError.message)
         const { data } = supabase.storage.from('paintings').getPublicUrl(path)
         image = data.publicUrl
-        const { error: insertError } = await supabase.from('paintings').insert({
+        const { data: inserted, error: insertError } = await supabase.from('paintings').insert({
           title: title.trim() || null,
           description: description.trim() || null,
           image,
           likes: 0,
-        })
+        }).select().single()
         if (insertError) return setError(insertError.message)
+        setArt((items) => [{ ...inserted, likes: inserted.likes || 0 }, ...items])
+        setTitle('')
+        setDescription('')
+        setFile(null)
+        setError('')
+        return
       } else {
         image = await new Promise((resolve) => {
           const reader = new FileReader()

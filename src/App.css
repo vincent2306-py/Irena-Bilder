@@ -77,7 +77,7 @@
   overflow: hidden;
   box-shadow: 0 18px 45px rgba(44, 43, 38, .12);
 }
-.art-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.art-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .watermark {
   position: absolute;
   inset: 0;
@@ -222,18 +222,106 @@
 .delete-button { border:1px solid #d9b4ae; border-radius:2px; background:#fffaf8; color:#9c4b43; padding:7px 9px; font-size:11px; }
 
 @media (max-width: 760px) {
-  .topbar { height:78px; grid-template-columns:1fr auto; padding:0 18px; }
-  .brand { grid-column:1; font-size:14px; }
-  .search { grid-column:2; width:150px; }
-  .gallery { height:auto; min-height:calc(100vh - 78px); grid-template-columns:52px minmax(0,1fr) 52px; gap:6px; padding:14px 8px 60px; }
-  .art-column h1 { height:54px; font-size:22px; }
-  .art-frame { height:56vh; min-height:360px; }
-  .arrow { width:42px; height:42px; font-size:32px; }
-  .details { grid-template-columns:1fr 58px; }
-  .details p { font-size:13px; }
+  .gallery-page { overflow-y:auto; }
+  .topbar {
+    height:72px;
+    grid-template-columns:minmax(0, 1fr) minmax(130px, 150px);
+    gap:10px;
+    padding:0 12px;
+  }
+  .brand { grid-column:1; min-width:0; font-size:12px; line-height:1.25; letter-spacing:.08em; }
+  .search { grid-column:2; width:150px; max-width:100%; height:40px; padding:0 11px; }
+  .search input { font-size:16px; }
+  .gallery {
+    height:auto;
+    min-height:calc(100dvh - 72px);
+    grid-template-columns:44px minmax(0, 1fr) 44px;
+    align-items:start;
+    gap:2px;
+    padding:12px 4px calc(72px + env(safe-area-inset-bottom));
+  }
+  .art-column { width:100%; }
+  .art-column h1 {
+    min-height:48px;
+    height:auto;
+    padding:4px 2px 8px;
+    font-size:20px;
+    line-height:1.15;
+  }
+  .art-frame {
+    width:100%;
+    height:auto;
+    min-height:0;
+    max-height:calc(100dvh - 220px);
+    aspect-ratio:4 / 5;
+  }
+  .art-frame img { object-fit:contain; }
+  .watermark { font-size:14px; letter-spacing:.12em; }
+  .arrow {
+    position:relative;
+    z-index:3;
+    width:38px;
+    height:38px;
+    margin-top:52vh;
+    font-size:30px;
+  }
+  .details {
+    min-height:68px;
+    grid-template-columns:minmax(0,1fr) 56px;
+    gap:8px;
+    padding:10px 2px 0;
+  }
+  .details p { max-height:58px; overflow:auto; font-size:13px; line-height:1.45; }
+  .like { height:44px; min-width:52px; }
+  .like span { font-size:12px; }
+  .empty { height:calc(100dvh - 72px); }
+  .portal-trigger {
+    right:10px;
+    bottom:calc(8px + env(safe-area-inset-bottom));
+    min-height:36px;
+    padding:8px;
+  }
+  .portal-backdrop { padding:0; align-items:end; }
+  .portal {
+    width:100%;
+    max-height:calc(100dvh - 12px);
+    border-radius:16px 16px 0 0;
+  }
+  .close {
+    right:10px;
+    top:8px;
+    width:44px;
+    height:44px;
+  }
+  .login {
+    width:100%;
+    min-height:min(560px, calc(100dvh - 12px));
+    padding:42px 22px calc(28px + env(safe-area-inset-bottom));
+  }
+  .portal-logo { width:180px; max-height:76px; }
+  .portal-heading { margin-bottom:22px; }
+  .login input { min-height:48px; font-size:16px; }
+  .primary { min-height:48px; }
+  .dashboard { min-height:0; }
+  .dashboard-header {
+    height:74px;
+    padding:0 58px 0 12px;
+  }
+  .dashboard-header .portal-heading { margin:0; }
+  .dashboard-header .portal-heading span { font-size:18px; }
+  .dashboard-logo { right:58px; width:112px; height:52px; }
   .dashboard-grid { grid-template-columns:1fr; }
-  .add-form { border-right:0; border-bottom:1px solid #e3e0d7; padding:42px 24px; }
-  .popular { padding:42px 24px; }
-  .dashboard-header { padding:0 58px 0 18px; }
-  .dashboard-logo { right:58px; width:130px; }
+  .add-form {
+    border-right:0;
+    border-bottom:1px solid #e3e0d7;
+    padding:30px 18px;
+  }
+  .add-form h2, .popular h2 { font-size:21px; margin-bottom:20px; }
+  .add-form input, .add-form textarea { font-size:16px; }
+  .file-label input { min-height:44px; }
+  .popular { padding:30px 18px calc(32px + env(safe-area-inset-bottom)); }
+  .popular-row { grid-template-columns:24px 58px minmax(0,1fr); }
+  .manage-heading { margin-top:24px; }
+  .manage-row { grid-template-columns:52px minmax(0,1fr) auto; }
+  .delete-button { min-height:44px; }
 }
